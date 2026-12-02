@@ -1,3 +1,9 @@
+import os as _os
+_os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')  # silence TensorFlow C++ log lines
+
+# ############################################################################
+# PART 1 - ORIGINAL CODE OF THE SUBMITTED PAPER
+# ############################################################################
 # ============================================================
 # NASA dataset (Li- Ion)
 # B0005, B0006, B0007, B0018
@@ -887,43 +893,25 @@ def comprehensive_statistical_report_multi(
 
 
 # ============================================================
-# 10. HYBRID XGBoost + RIDGE TOPLULUĞU (FIGURE 2 İÇİN)
+# 10. HYBRID XGBoost + RIDGE
 # ============================================================
-# Bu bölüm EK bir yöntemdir; yukarıdaki hiçbir yöntem/fonksiyon değiştirilmemiştir.
-#
-# Recursive tanım korunur (makale Denklem 11-12):
-#   * Gerçek SOH'a erişim YOK, y0 = 1.0
-#   * V, I, T gerçek ölçümlerden gelir
-#   * SOH_lag1 / SOH_lag2 yalnızca modelin kendi önceki tahminlerinden gelir
-#
-# Yöntem: önceden SABİT (test verisine bakılarak seçilmeyen) bir topluluk.
-#   ham grup  : (1) XGBoost recursive  (2) 0.5*monoton XGB + 0.5*Ridge
-#               (3) (2) ile aynı, lag'leri gürültülü eğitim verisiyle (exposure bias azaltma)
-#   bağıl grup: K = 10, 20, 30 için, özellikler bataryanın KENDİ ilk K döngüsüne göre bağıl
-#               (nedensel, gerçek SOH kullanılmaz); her K için hibrit + gürültülü-lag hibrit
-#   tahmin    = 0.5 * ort(ham grup) + 0.5 * ort(bağıl grup)
-# Her üye KENDİ durumuyla ilerler. Test bataryası hiçbir seçimde/eğitimde kullanılmaz.
 
 from sklearn.linear_model import Ridge
 
-HYB_INIT_SOH = 1.0                  # makale Denklem 12
+HYB_INIT_SOH = 1.0
 HYB_SOH_MIN, HYB_SOH_MAX = 0.5, 1.0
-HYB_K_OPTIONS = [10, 20, 30]        # bağıl referans pencereleri
-HYB_W_FIXED = 0.5                   # XGBoost ağırlığı (sabit, 1-w Ridge)
+HYB_K_OPTIONS = [10, 20, 30]
+HYB_W_FIXED = 0.5
 HYB_RIDGE_ALPHA = 10.0
-HYB_LAG_NOISE_SD = 0.03             # makalenin kendi recursive RMSE'si (~0.03); test verisinden ayarlanmadı
+HYB_LAG_NOISE_SD = 0.03
 HYB_N_NOISY_COPIES = 2
-HYB_PLOT_VARIANT = 'v9'             # Figure 2'de çizilen: 'v9' (gürültülü-lag üyeli) veya 'v8' (üyesiz)
+HYB_PLOT_VARIANT = 'v9'
 HYB_ALREADY_RELATIVE = ["voltage_degradation_adaptive", "temp_increase_adaptive",
                         "voltage_drop_rate", "temp_rise_rate"]
 
 
 def hybrid_make_relative(df, feats, K):
-    """
-    Her bataryada fiziksel özellikleri kendi ilk K döngüsüne göre bağıl yapar (nedensel).
-    t < K için referans = 0..t ortalaması, t >= K için ilk K döngü ortalaması.
-    Gerçek SOH kullanılmaz; yalnızca o bataryanın kendi ölçümleri.
-    """
+
     rel_cols = [c for c in feats if "SOH_lag" not in c and c not in HYB_ALREADY_RELATIVE]
     parts = []
     for _, g in df.groupby("battery_id", sort=False):
@@ -950,7 +938,7 @@ def hybrid_make_xgb(cols, monotone=False):
 
 
 class HybridBundle:
-    """Aynı ölçekli girdi üzerinde XGB(std), XGB(monoton), Ridge."""
+
 
     def __init__(self, train_df, feats):
         self.feats = feats
@@ -989,8 +977,7 @@ class HybridBundle:
 
 def hybrid_augment_noisy_lags(train_df, sd=HYB_LAG_NOISE_SD,
                               copies=HYB_N_NOISY_COPIES, seed=0):
-    """Eğitim satırlarının kopyalarında SOH_lag1/2'ye ORTAK gürültü (recursive hata birikimini taklit eder).
-    Hedef (gerçek SOH) değişmez; test bataryası kullanılmaz."""
+
     rng = np.random.default_rng(seed)
     parts = [train_df]
     for _ in range(copies):
@@ -1005,11 +992,7 @@ def hybrid_augment_noisy_lags(train_df, sd=HYB_LAG_NOISE_SD,
 
 
 def run_hybrid_xgb_ensemble(train_df, test_df_common, rel_frames, feats):
-    """
-    train_df / test_df_common: ana pipeline'daki (lag'ler eklenmiş) çerçeveler.
-    rel_frames: {K: tüm bataryalar için bağıl özellikli çerçeve} (aynı indeks etiketleri).
-    Döndürür: {'ensemble': tahmin dizisi, 'members': {isim: tahmin dizisi}}
-    """
+
     tr_raw = train_df.reset_index(drop=True)
     te_raw = test_df_common.reset_index(drop=True)
 
@@ -1136,7 +1119,7 @@ def main_pipeline_multi(files):
     print(f"\n2. Features: {len(feature_cols)}, Batteries: {batteries}")
     print(f"   Total samples: {len(final_df)}")
 
-    # --- HYBRID (v9): tüm bataryalar için lag'li çerçeve ve bağıl özellik çerçeveleri ---
+
     hybrid_feats = feature_cols + ['SOH_lag1', 'SOH_lag2']
     hybrid_full = add_lag_features_no_initial_gt_multi(final_df)
     hybrid_rel_frames = {K: hybrid_make_relative(hybrid_full, hybrid_feats, K)
@@ -1456,7 +1439,7 @@ def main_pipeline_multi(files):
     results_df = pd.DataFrame(results)
     results_df.to_csv(os.path.join(output_dir, 'results_multi_v5.csv'), index=False)
 
-    # --- HYBRID (v9): Figure 2 çıktıları ve karşılaştırma tablosu ---
+
     print("\n" + "=" * 70)
     print("FIGURE 2: XGBoost Recursive (baseline) vs XGBoost Hybrid (v9)")
     print("=" * 70)
@@ -1529,17 +1512,655 @@ def main_pipeline_multi(files):
     return results_df, all_predictions, stat_report
 
 
-if __name__ == "__main__":
-    base_path = r"C:\Users\LENOVO\Desktop\Transfer Learning Project\Veriler\cleaned_dataset\organized_dataset\25 degree"
+# ############################################################################
+# PART 2 - REVISION ADDITIONS
+# ############################################################################
 
-    files = {
-        "B0005": os.path.join(base_path, "B0005_discharge_soh_standardized.csv"),
-        "B0006": os.path.join(base_path, "B0006_discharge_soh_standardized.csv"),
-        "B0007": os.path.join(base_path, "B0007_discharge_soh_standardized.csv"),
-        "B0018": os.path.join(base_path, "B0018_discharge_soh_standardized.csv")}
+# -*- coding: utf-8 -*-
 
-    for name, path in files.items():
-        print(f"  {'OK' if os.path.exists(path) else 'EKSIK'} {name}")
 
-    results_df, predictions, stat_report = main_pipeline_multi(files)
-    print("\nNASA ANALİZİ TAMAMLANDI !")
+import os
+import sys
+import json
+import time
+import argparse
+import warnings
+
+warnings.filterwarnings('ignore')
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+base = sys.modules[__name__]  # the original code above, unchanged
+
+from xgboost import XGBRegressor
+from sklearn.linear_model import Ridge
+from sklearn.preprocessing import StandardScaler
+from scipy.stats import wilcoxon
+
+# ============================================================
+# 0. CONFIGURATION
+# ============================================================
+
+CONFIG = {
+    # folder that holds B0005 ... B0036 *_discharge_soh_standardized.csv
+    'NASA_DIR': r"C:\Users\LENOVO\Desktop\Transfer Learning Project\Veriler\cleaned_dataset\organized_dataset\25 degree",
+    # folder that holds CS2_35 ... CS2_38 *_discharge_soh_standardized.csv
+    'CALCE_DIR': None,  # None -> same folder as NASA_DIR
+    'OUT_DIR': None,  # None -> <NASA_DIR>/revision_liion_results
+
+    'DATASETS': {
+        'NASA': ['B0005', 'B0006', 'B0007', 'B0018', 'B0034', 'B0036'],
+        'CALCE': ['CS2_35', 'CS2_36', 'CS2_37', 'CS2_38'],
+    },
+    'NASA_ORIGINAL': ['B0005', 'B0006', 'B0007', 'B0018'],  # cells of the submitted paper
+    'NEW_CELLS': ['B0034', 'B0036', 'CS2_35', 'CS2_36', 'CS2_37', 'CS2_38'],
+
+    'TUNE_XGB': True,              # same GroupKFold grid search as the paper
+    'SEEDS': [42, 0, 1, 2, 3],     # 42 = seed of the submitted paper
+    'RUN_DL': True,
+    'DL_EPOCHS': base.DL_EPOCHS,
+    'LOOKBACK': base.DL_LOOKBACK,
+
+    'Y0_GRID': [1.0, 0.98, 0.95, 0.90, 'true', 'lagfree'],
+    'Y0_GRID_DL': [1.0, 'true'],
+
+    # Frozen hybrid (one definition for every dataset; fixed before the new cells are used)
+    'HYB_W_RIDGE': 0.5,            # same blend weight as the paper
+    'HYB_RIDGE_ALPHA': 10.0,       # same as the paper
+    'HYB_SCREEN_THR': 0.5,         # |corr(feature, SOH)| >= 0.5 on TRAINING data (as CH17 in the paper)
+    'HYB_N_COPIES': 2,             # noisy-lag copies (as the paper)
+    'HYB_NOISE_GRID': [0.0, 0.01, 0.02, 0.03, 0.05, 0.07, 0.10],  # chosen by inner LOBO on training cells only
+    'HYB_CLIP': (0.5, 1.05),       # 1.05 = plausibility bound used in data cleaning
+
+    'STEP_CURVE_MAX': 400,         # error-vs-step curves are stored up to this step
+}
+
+TF_OK = base.TF_AVAILABLE
+if TF_OK:
+    import tensorflow as tf
+    try:
+        tf.config.experimental.enable_op_determinism()
+    except Exception:
+        pass
+
+
+# ============================================================
+# 1. DATA (identical preprocessing to main_pipeline_multi)
+# ============================================================
+
+def build_dataset(cells, data_dir):
+    parts = []
+    for name in cells:
+        path = os.path.join(data_dir, f"{name}_discharge_soh_standardized.csv")
+        df = pd.read_csv(path)
+        f = base.extract_cycle_features_no_leakage_multi(df)
+        f['battery_id'] = name
+        parts.append(f)
+    final_df = pd.concat(parts, ignore_index=True)
+    final_df = final_df.sort_values(['battery_id', 'cycle_id'])
+    final_df = base.create_rolling_features_no_leakage_multi(final_df, window=3)
+    # same as groupby('battery_id').apply(...) in the paper, written as a loop so that
+    # newer pandas versions do not drop the grouping column
+    final_df = pd.concat(
+        [base.add_degradation_features_adaptive_multi(g)
+         for _, g in final_df.groupby('battery_id', sort=True)]).reset_index(drop=True)
+
+    feature_cols = [c for c in final_df.columns if c not in ['SOH', 'battery_id', 'cycle_id']]
+    # A measurement that the dataset does not have (CALCE CS2 has no temperature) gives
+    # all-NaN features; they are removed (otherwise dropna() would remove every row).
+    dropped = [c for c in feature_cols if final_df[c].isna().all()]
+    final_df = final_df.drop(columns=dropped)
+    feature_cols = [c for c in feature_cols if c not in dropped]
+    return final_df, feature_cols, dropped
+
+
+def split_fold(final_df, test_battery):
+    """Exactly as main_pipeline_multi."""
+    train_df = final_df[final_df['battery_id'] != test_battery].copy()
+    test_df = final_df[final_df['battery_id'] == test_battery].copy()
+    train_df = base.add_lag_features_no_initial_gt_multi(train_df).dropna()
+    test_full = base.add_lag_features_no_initial_gt_multi(test_df)
+    mask = test_full[['SOH_lag1', 'SOH_lag2']].notna().all(axis=1)
+    return train_df, test_full, mask
+
+
+# ============================================================
+# 2. XGBOOST HELPERS
+# ============================================================
+
+DEFAULT_XGB = dict(n_estimators=300, max_depth=4, learning_rate=0.03, subsample=0.8,
+                   colsample_bytree=0.8, reg_alpha=0.1, reg_lambda=1.0,
+                   min_child_weight=3, random_state=42, n_jobs=-1)
+
+
+def tuned_params(X, y, groups, tune):
+    if tune:
+        m = base.tune_xgboost_battery_aware(X, y, groups)  # paper's grid search
+        return m.get_params()
+    return XGBRegressor(**DEFAULT_XGB).get_params()
+
+
+def make_xgb(params, seed, **extra):
+    p = dict(params)
+    p['random_state'] = seed
+    p.update(extra)
+    return XGBRegressor(**p)
+
+
+def fast_recursive(model, test_c, features, y0):
+
+    X = test_c[features].to_numpy(dtype=float).copy()
+    j1, j2 = features.index('SOH_lag1'), features.index('SOH_lag2')
+    p = np.empty(len(X))
+    p[0] = y0
+    for i in range(1, len(X)):
+        X[i, j1] = p[i - 1]
+        X[i, j2] = p[i - 2] if i >= 2 else y0
+        p[i] = model.predict(X[i:i + 1])[0]
+    return p
+
+
+# ============================================================
+# 3. FROZEN HYBRID
+# ============================================================
+
+def screen_features_frozen(train_df, features, thr):
+    cand = [c for c in features if 'lag' not in c.lower()]
+    corr = {}
+    for c in cand:
+        x = train_df[c].fillna(train_df[c].median())
+        if x.std() > 0:
+            corr[c] = abs(np.corrcoef(x, train_df['SOH'])[0, 1])
+    keep = [c for c, r in corr.items() if r >= thr]
+    if not keep:  # fall back to the 4 most correlated features
+        keep = [c for c, _ in sorted(corr.items(), key=lambda kv: -kv[1])[:4]]
+    return keep
+
+
+class FrozenHybrid:
+    def __init__(self, features, xgb_params, noise_sd, seed, cfg):
+        self.f = list(features)
+        self.xgb_params = xgb_params
+        self.sd = noise_sd
+        self.seed = seed
+        self.cfg = cfg
+        self.j1, self.j2 = self.f.index('SOH_lag1'), self.f.index('SOH_lag2')
+
+    def fit(self, train_df):
+        cfg = self.cfg
+        X = train_df[self.f].to_numpy(dtype=float)
+        y = train_df['SOH'].to_numpy(dtype=float)
+        Xa, ya = [X], [y]
+        if self.sd > 0:
+            rng = np.random.default_rng(self.seed)
+            for _ in range(cfg['HYB_N_COPIES']):
+                Xn = X.copy()
+                common = rng.normal(0, self.sd, len(Xn))
+                Xn[:, self.j1] += common + rng.normal(0, self.sd / 6, len(Xn))
+                Xn[:, self.j2] += common + rng.normal(0, self.sd / 6, len(Xn))
+                Xa.append(Xn)
+                ya.append(y)
+        Xa, ya = np.vstack(Xa), np.concatenate(ya)
+        mono = tuple(1 if c in ('SOH_lag1', 'SOH_lag2') else 0 for c in self.f)
+        self.xgb = make_xgb(self.xgb_params, self.seed, monotone_constraints=mono).fit(Xa, ya)
+
+        self.rf = screen_features_frozen(train_df, self.f, cfg['HYB_SCREEN_THR'])
+        Xr = train_df[self.rf].to_numpy(dtype=float)
+        self.med = np.nanmedian(Xr, axis=0)
+        Xr = np.where(np.isnan(Xr), self.med, Xr)
+        self.sc = StandardScaler().fit(Xr)
+        self.ridge = Ridge(alpha=cfg['HYB_RIDGE_ALPHA']).fit(self.sc.transform(Xr), y)
+        return self
+
+    def rollout(self, test_c, y0):
+        w = self.cfg['HYB_W_RIDGE']
+        lo, hi = self.cfg['HYB_CLIP']
+        X = test_c[self.f].to_numpy(dtype=float).copy()
+        Xr = test_c[self.rf].to_numpy(dtype=float)
+        Xr = np.where(np.isnan(Xr), self.med, Xr)
+        r = self.ridge.predict(self.sc.transform(Xr))  # lag-free, does not depend on feedback
+        p = np.empty(len(X))
+        p[0] = y0
+        for i in range(1, len(X)):
+            X[i, self.j1] = p[i - 1]
+            X[i, self.j2] = p[i - 2] if i >= 2 else y0
+            v = (1 - w) * float(self.xgb.predict(X[i:i + 1])[0]) + w * float(r[i])
+            p[i] = np.clip(v, lo, hi)
+        return p
+
+
+def select_noise_inner_lobo(train_df, features, xgb_params, cfg, seed):
+
+    cells = list(train_df['battery_id'].unique())
+    rows = []
+    for sd in cfg['HYB_NOISE_GRID']:
+        errs = []
+        for c in cells:
+            tr = train_df[train_df['battery_id'] != c]
+            va = train_df[train_df['battery_id'] == c]
+            if len(va) < 5 or tr['battery_id'].nunique() < 1:
+                continue
+            h = FrozenHybrid(features, xgb_params, sd, seed, cfg).fit(tr)
+            p = h.rollout(va, 1.0)
+            errs.append(base.evaluate_metrics_only(va['SOH'].values, p)['RMSE'])
+        rows.append({'noise_sd': sd, 'inner_RMSE': float(np.mean(errs)), 'n_inner': len(errs)})
+    tab = pd.DataFrame(rows)
+    best = float(tab.loc[tab['inner_RMSE'].idxmin(), 'noise_sd'])
+    return best, tab
+
+
+# ============================================================
+# 4. DEEP LEARNING HELPERS
+# ============================================================
+
+def dl_train(train_df, feature_cols, model_name, lookback):
+    train_valid = train_df.dropna(subset=feature_cols + ['SOH']).copy()
+    xs = StandardScaler().fit(train_valid[feature_cols].values)
+    ys = StandardScaler().fit(train_valid[['SOH']].values)
+    tr = train_df.copy()
+    tr[feature_cols] = xs.transform(tr[feature_cols].values)
+    tr['SOH'] = ys.transform(tr[['SOH']].values).ravel()
+    Xs, yq = base.create_sequence_data(tr, feature_cols, target_col='SOH', lookback=lookback)
+    if len(Xs) == 0:
+        return None, None, None
+    model = base.train_deep_model(model_name, Xs, yq)
+    return model, xs, ys
+
+
+def dl_recursive_fast(model, test_df, cols, xs, ys, lookback, y0, skip):
+
+    df = test_df.sort_values('cycle_id').reset_index(drop=True)
+    F = df[cols].to_numpy(dtype=float).copy()
+    i1, i2 = cols.index('SOH_lag1'), cols.index('SOH_lag2')
+    F[:, i1] = y0
+    F[:, i2] = y0
+    preds = []
+    for i in range(len(df)):
+        if i == 0:
+            preds.append(y0)
+            continue
+        start = max(0, i - lookback + 1)
+        for j in range(start, i + 1):
+            F[j, i1] = preds[j - 1] if j >= 1 else y0
+            F[j, i2] = preds[j - 2] if j >= 2 else y0
+        seq = F[start:i + 1].astype(np.float32)
+        if len(seq) < lookback:
+            seq = np.vstack([np.repeat(seq[[0]], lookback - len(seq), axis=0), seq])
+        s = xs.transform(seq).astype(np.float32)
+        out = model(s[np.newaxis], training=False).numpy().reshape(-1, 1)
+        preds.append(float(ys.inverse_transform(out)[0, 0]))
+    preds = np.asarray(preds)
+    y = df['SOH'].values.astype(float)
+    if skip > 0 and len(preds) > skip:
+        preds, y = preds[skip:], y[skip:]
+    return preds, y
+
+
+# ============================================================
+# 5. ONE FOLD
+# ============================================================
+
+def xgb_block(dataset, cell, seed, train_df, test_full, mask, feature_cols,
+              params, params_lf, noise_sd, cfg, rows, steps, check):
+    lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+    lf_f = base.identify_lag_free_features(feature_cols)
+    test_c = test_full[mask].copy()
+    y = test_c['SOH'].values
+    M = base.evaluate_metrics_only
+
+    def add(model, cond, pred, y_true=y, **kw):
+        m = M(y_true, pred)
+        rows.append({'dataset': dataset, 'cell': cell, 'seed': seed, 'model': model,
+                     'condition': cond, **m, **kw})
+
+    m = make_xgb(params, seed).fit(train_df[lag_f], train_df['SOH'])
+    p_std = m.predict(test_c[lag_f])
+    add('XGBoost', 'A_standard', p_std)
+
+    train_lf = train_df.dropna(subset=lf_f + ['SOH'])
+    mlf = make_xgb(params_lf, seed).fit(train_lf[lf_f], train_lf['SOH'])
+    p_lf_all = mlf.predict(test_full[lf_f])
+    p_lf = p_lf_all[mask.values]
+    add('XGBoost', 'D_lagfree', p_lf)
+
+    est = pd.Series(p_lf_all, index=test_full.index)
+    tb = test_c.copy()
+    tb['SOH_lag1'] = est.shift(1)[mask].values
+    tb['SOH_lag2'] = est.shift(2)[mask].values
+    add('XGBoost', 'B_estimated_lags', m.predict(tb[lag_f]))
+
+    y0_map = {}
+    for v in cfg['Y0_GRID']:
+        if v == 'true':
+            y0_map['true'] = float(y[0])
+        elif v == 'lagfree':
+            y0_map['lagfree'] = float(p_lf[0])
+        else:
+            y0_map[str(float(v))] = float(v)
+    rec = {}
+    for k, v in y0_map.items():
+        rec[k] = fast_recursive(m, test_c, lag_f, v)
+        cond = 'C_recursive' if k == '1.0' else ('Cstar_recursive_true_y0' if k == 'true' else f'recursive_y0_{k}')
+        add('XGBoost', cond, rec[k], y0=v)
+
+    if check:  # the fast rollout must equal the paper's function
+        ref = base.recursive_forecast_deployment_realistic_multi(
+            m, test_c, lag_f, scaler=None, initial_soh_known=False)
+        if not np.allclose(ref, rec['1.0'], atol=1e-6):
+            raise RuntimeError("fast_recursive differs from the original recursive function")
+
+    # references (R1-5): Persistence = standard only; naive recursive = constant y0
+    add('Persistence', 'A_standard', y[:-1], y_true=y[1:])
+    add('NaiveConstant', 'C_recursive', np.full_like(y, 1.0))
+
+    # frozen hybrid (R1-3, R1-4)
+    hyb = FrozenHybrid(lag_f, params, noise_sd, seed, cfg).fit(train_df)
+    ph = hyb.rollout(test_c, 1.0)
+    add('Hybrid', 'C_recursive', ph, noise_sd=noise_sd)
+    ph_true = hyb.rollout(test_c, float(y[0]))
+    add('Hybrid', 'Cstar_recursive_true_y0', ph_true, noise_sd=noise_sd)
+
+    K = min(len(y), cfg['STEP_CURVE_MAX'])
+    for name, p in [('XGBoost_y0=1.0', rec['1.0']), ('XGBoost_y0=true', rec['true']),
+                    ('XGBoost_estimated_lags', None), ('Hybrid_y0=1.0', ph)]:
+        if p is None:
+            continue
+        e = np.abs(y - p)[:K]
+        for k in range(K):
+            steps.append({'dataset': dataset, 'cell': cell, 'seed': seed, 'series': name,
+                          'k': k, 'abs_err': float(e[k]), 'soh_true': float(y[k])})
+    return {'y': y, 'std': p_std, 'rec': rec['1.0'], 'hyb': ph}
+
+
+def dl_block(dataset, cell, seed, model_name, train_df, test_full, mask, feature_cols,
+             cfg, rows, check):
+    base.DL_SEED = seed  # the original train_deep_model reads this global
+    base.DL_EPOCHS = cfg['DL_EPOCHS']
+    lb = cfg['LOOKBACK']
+    lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+    M = base.evaluate_metrics_only
+
+    def add(cond, m, **kw):
+        rows.append({'dataset': dataset, 'cell': cell, 'seed': seed, 'model': model_name,
+                     'condition': cond, **m, **kw})
+
+    model, xs, ys = dl_train(train_df, lag_f, model_name, lb)
+    if model is None:
+        return
+    y_std, p_std = base.deep_learning_standard_prediction(model, test_full, lag_f, xs, ys, lb)
+    add('A_standard', M(y_std, p_std))
+    first_soh = float(test_full.sort_values('cycle_id')['SOH'].iloc[0])
+
+
+    nonlag = [c for c in lag_f if 'lag' not in c]
+    test_fix = test_full.copy()
+    test_fix[nonlag] = test_fix[nonlag].fillna(train_df[nonlag].median())
+    for v in cfg['Y0_GRID_DL']:
+        y0 = first_soh if v == 'true' else float(v)
+        tag = 'C_recursive' if v == 1.0 else ('Cstar_recursive_true_y0' if v == 'true' else f'recursive_y0_{v}')
+        p_ref, y_ref = base.deep_learning_recursive_prediction(
+            model, test_full, lag_f, xs, ys, lookback=lb, initial_soh=y0, skip_first_n=lb - 1)
+        add(tag, M(y_ref, p_ref), y0=y0)
+        p, yt = dl_recursive_fast(model, test_fix, lag_f, xs, ys, lb, y0, lb - 1)
+        add(tag + '_nanfix', M(yt, p), y0=y0)
+        if check and v == 1.0:  # on NaN-free input the fast version must equal the original
+            p_chk, _ = base.deep_learning_recursive_prediction(
+                model, test_fix, lag_f, xs, ys, lookback=lb, initial_soh=1.0, skip_first_n=lb - 1)
+            if not np.allclose(p_chk, p, atol=1e-4):
+                raise RuntimeError("dl_recursive_fast differs from the original DL recursive function")
+
+    lf = base.run_lag_free_ablation_deep(train_df, test_full, feature_cols, model_name,
+                                         common_test_mask=mask, lookback=lb)
+    if lf:
+        add('D_lagfree', lf['metrics'])
+
+
+# ============================================================
+# 6. STATISTICS
+# ============================================================
+
+def wilcoxon_safe(a, b):
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    ok = ~(np.isnan(a) | np.isnan(b) | np.isinf(a) | np.isinf(b))
+    a, b = a[ok], b[ok]
+    if len(a) < 2:
+        return {'n': int(len(a)), 'p': np.nan}
+    try:
+        w, p = wilcoxon(a, b)
+    except Exception:
+        w, p = np.nan, np.nan
+    d = a - b
+    sd = np.std(d, ddof=1)
+    return {'n': int(len(a)), 'W': float(w), 'p': float(p),
+            'n_b_greater': int((b > a).sum()), 'mean_a': float(a.mean()), 'mean_b': float(b.mean()),
+            'cohen_dz': float(d.mean() / sd) if sd > 0 else 0.0,
+            'min_attainable_p': float(2 * 0.5 ** len(a))}
+
+
+def battery_table(res, metric='RMSE'):
+    """Seed-mean value per dataset x cell x model x condition."""
+    g = res.groupby(['dataset', 'cell', 'model', 'condition'])[metric]
+    return g.mean().unstack(['model', 'condition'])
+
+
+def statistics(res, out_dir, cfg):
+    report = {}
+    bt = battery_table(res, 'RMSE')
+    scopes = {}
+    for d in bt.index.get_level_values(0).unique():
+        scopes[f'{d} (n={len(bt.loc[d])})'] = bt.loc[d]
+    scopes[f'POOLED (n={len(bt)})'] = bt.droplevel(0)
+    for scope, t in scopes.items():
+        if t is None or len(t) == 0:
+            continue
+        r = {}
+        for model in ['XGBoost', 'LSTM', 'GRU']:
+            if (model, 'A_standard') in t.columns and (model, 'C_recursive') in t.columns:
+                # same test as the paper (std vs rec, battery level)
+                r[f'{model}_std_vs_rec'] = base.statistical_tests_standard_vs_recursive(
+                    t[(model, 'A_standard')].values, t[(model, 'C_recursive')].values, 'RMSE')
+        x = 'XGBoost'
+        pairs = [('A_standard', 'B_estimated_lags', 'loss of true history (A vs B)'),
+                 ('B_estimated_lags', 'Cstar_recursive_true_y0', 'error feedback (B vs C*)'),
+                 ('Cstar_recursive_true_y0', 'C_recursive', 'initial condition (C* vs C)'),
+                 ('D_lagfree', 'C_recursive', 'lag-free vs recursive (D vs C)')]
+        for a, b, lab in pairs:
+            if (x, a) in t.columns and (x, b) in t.columns:
+                r[f'XGB_{lab}'] = wilcoxon_safe(t[(x, a)], t[(x, b)])
+        if ('Hybrid', 'C_recursive') in t.columns:
+            r['Hybrid_vs_XGB_recursive'] = wilcoxon_safe(t[('XGBoost', 'C_recursive')], t[('Hybrid', 'C_recursive')])
+        rec_cols = [(m, 'C_recursive') for m in ['XGBoost', 'LSTM', 'GRU'] if (m, 'C_recursive') in t.columns]
+        if len(rec_cols) >= 3 and len(t) >= 3:
+            r['friedman_recursive_RMSE'] = base.friedman_test_with_posthoc(
+                {m: t[(m, c)].values for m, c in rec_cols}, metric='RMSE', unit='battery')
+        report[scope] = r
+    with open(os.path.join(out_dir, 'stat_report_revision.json'), 'w', encoding='utf-8') as f:
+        json.dump(report, f, indent=2, default=str, ensure_ascii=False)
+    return report
+
+
+def summaries(res, steps, out_dir):
+    # per cell, mean and SD over seeds (R1-4)
+    agg = (res.groupby(['dataset', 'cell', 'model', 'condition'])
+              .agg(RMSE_mean=('RMSE', 'mean'), RMSE_sd=('RMSE', 'std'),
+                   MAE_mean=('MAE', 'mean'), MAE_sd=('MAE', 'std'),
+                   MAPE_mean=('MAPE', 'mean'), n_seeds=('seed', 'nunique'), n=('n', 'first'))
+              .reset_index())
+    agg.to_csv(os.path.join(out_dir, 'per_cell_mean_sd_over_seeds.csv'), index=False)
+
+    # dataset-level means (Table 1/2 style)
+    cell_mean = res.groupby(['dataset', 'cell', 'model', 'condition'])[['RMSE', 'MAE', 'MAPE']].mean().reset_index()
+    ds = cell_mean.groupby(['dataset', 'model', 'condition'])[['RMSE', 'MAE', 'MAPE']].agg(['mean', 'std']).reset_index()
+    ds.columns = ['_'.join(c).strip('_') for c in ds.columns]
+    ds.to_csv(os.path.join(out_dir, 'dataset_level_summary.csv'), index=False)
+
+    # decomposition table (R1-2) and y0 table (R1-1)
+    x = cell_mean[cell_mean['model'] == 'XGBoost'].pivot_table(
+        index=['dataset', 'cell'], columns='condition', values='RMSE')
+    x.to_csv(os.path.join(out_dir, 'xgb_decomposition_and_y0_RMSE.csv'))
+
+    # step curves (R1-1)
+    st = pd.DataFrame(steps)
+    if len(st):
+        st.to_csv(os.path.join(out_dir, 'error_vs_step_long.csv'), index=False)
+        cur = st.groupby(['dataset', 'series', 'k'])['abs_err'].mean().reset_index()
+        cur.to_csv(os.path.join(out_dir, 'error_vs_step_mean.csv'), index=False)
+        dsets = list(cur['dataset'].unique())
+        fig, axes = plt.subplots(1, len(dsets), figsize=(4.2 * len(dsets), 3.2), squeeze=False)
+        for ax, d in zip(axes[0], dsets):
+            for s, g in cur[cur['dataset'] == d].groupby('series'):
+                ax.plot(g['k'], g['abs_err'], lw=1.2, label=s)
+            ax.set_title(f'{d}: mean |error| vs recursive step')
+            ax.set_xlabel('Recursive step k (cycles)')
+            ax.set_ylabel('Mean absolute error (SOH)')
+            ax.legend(fontsize=7, frameon=False)
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, 'fig_error_vs_step.png'), dpi=300)
+        plt.close(fig)
+    return agg, ds
+
+
+# ============================================================
+# 7. MAIN
+# ============================================================
+
+def save_log(df, path):
+    """Append rows to a CSV log (header written once)."""
+    df.to_csv(path, mode='a', index=False, header=not os.path.exists(path))
+
+
+def main(cfg, resume=False, reproduce_original=False, quick_cells=None):
+    out_dir = cfg['OUT_DIR'] or os.path.join(cfg['NASA_DIR'], 'revision_liion_results')
+    os.makedirs(out_dir, exist_ok=True)
+    raw_path = os.path.join(out_dir, 'raw_results_all_runs.csv')
+    step_path = os.path.join(out_dir, 'raw_error_vs_step.csv')
+    done = set()
+    rows, steps = [], []
+    if resume and os.path.exists(raw_path):
+        prev = pd.read_csv(raw_path)
+        rows = prev.to_dict('records')
+        done = set(zip(prev['dataset'], prev['cell'], prev['seed'], prev['model']))
+        if os.path.exists(step_path):
+            steps = pd.read_csv(step_path).to_dict('records')
+        print(f"Resuming: {len(done)} (dataset, cell, seed, model) blocks already done")
+
+    noise_path = os.path.join(out_dir, 'hybrid_noise_selection.csv')
+    params_path = os.path.join(out_dir, 'xgb_tuned_params_per_fold.csv')
+
+    def save_progress():
+
+        pd.DataFrame(rows).to_csv(raw_path + '.tmp', index=False)
+        os.replace(raw_path + '.tmp', raw_path)
+        pd.DataFrame(steps).to_csv(step_path + '.tmp', index=False)
+        os.replace(step_path + '.tmp', step_path)
+
+    meta = {'config': {k: (v if not isinstance(v, tuple) else list(v)) for k, v in cfg.items()},
+            'tf_available': TF_OK, 'datasets': {}, 'hybrid_noise_selection': []}
+    t0 = time.time()
+    checked = {'xgb': False, 'dl': False}
+
+    for dataset, cells in cfg['DATASETS'].items():
+        data_dir = cfg['NASA_DIR'] if dataset == 'NASA' else (cfg['CALCE_DIR'] or cfg['NASA_DIR'])
+        if quick_cells:
+            cells = cells[:quick_cells]
+        final_df, feature_cols, dropped = build_dataset(cells, data_dir)
+        meta['datasets'][dataset] = {'cells': cells, 'n_features': len(feature_cols),
+                                     'features': feature_cols, 'dropped_no_measurement': dropped,
+                                     'cycles_per_cell': final_df.groupby('battery_id').size().to_dict()}
+        print(f"\n=== {dataset}: {cells}; {len(feature_cols)} features; dropped (no measurement): {dropped}")
+
+        for cell in cells:
+            train_df, test_full, mask = split_fold(final_df, cell)
+            lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+            lf_f = base.identify_lag_free_features(feature_cols)
+            need_xgb = any((dataset, cell, s, 'XGBoost') not in done for s in cfg['SEEDS'])
+            if need_xgb:
+                print(f"  [{dataset}/{cell}] tuning XGBoost (lag) ...")
+                params = tuned_params(train_df[lag_f], train_df['SOH'], train_df['battery_id'], cfg['TUNE_XGB'])
+                tr_lf = train_df.dropna(subset=lf_f + ['SOH'])
+                print(f"  [{dataset}/{cell}] tuning XGBoost (lag-free) ...")
+                params_lf = tuned_params(tr_lf[lf_f], tr_lf['SOH'], tr_lf['battery_id'], cfg['TUNE_XGB'])
+                sd, tab = select_noise_inner_lobo(train_df, lag_f, params, cfg, seed=cfg['SEEDS'][0])
+                tab['dataset'], tab['test_cell'], tab['chosen'] = dataset, cell, tab['noise_sd'] == sd
+                meta['hybrid_noise_selection'].append(tab.to_dict('records'))
+                save_log(tab, noise_path)
+                save_log(pd.DataFrame([{'dataset': dataset, 'test_cell': cell, 'which': 'lag', **params},
+                                       {'dataset': dataset, 'test_cell': cell, 'which': 'lag_free', **params_lf}]),
+                         params_path)
+                print(f"  [{dataset}/{cell}] hybrid lag-noise chosen on training cells: sd = {sd}")
+                for seed in cfg['SEEDS']:
+                    if (dataset, cell, seed, 'XGBoost') in done:
+                        continue
+                    xgb_block(dataset, cell, seed, train_df, test_full, mask, feature_cols,
+                              params, params_lf, sd, cfg, rows, steps, check=not checked['xgb'])
+                    checked['xgb'] = True
+                    save_progress()
+            if cfg['RUN_DL'] and TF_OK:
+                for model_name in ['LSTM', 'GRU']:
+                    for seed in cfg['SEEDS']:
+                        if (dataset, cell, seed, model_name) in done:
+                            continue
+                        print(f"  [{dataset}/{cell}] {model_name} seed {seed} ...")
+                        dl_block(dataset, cell, seed, model_name, train_df, test_full, mask,
+                                 feature_cols, cfg, rows, check=not checked['dl'])
+                        checked['dl'] = True
+                        save_progress()
+            save_progress()
+            print(f"  [{dataset}/{cell}] saved; elapsed {(time.time() - t0) / 60:.1f} min")
+
+    res = pd.DataFrame(rows)
+    res['is_new_cell'] = res['cell'].isin(cfg['NEW_CELLS'])
+    res.to_csv(raw_path, index=False)
+    summaries(res, steps, out_dir)
+    rep = statistics(res, out_dir, cfg)
+    with open(os.path.join(out_dir, 'run_meta.json'), 'w', encoding='utf-8') as f:
+        json.dump(meta, f, indent=2, default=str, ensure_ascii=False)
+
+    # short console summary
+    cm = res.groupby(['dataset', 'cell', 'model', 'condition'])['RMSE'].mean().reset_index()
+    show = cm[cm['condition'].isin(['A_standard', 'B_estimated_lags', 'Cstar_recursive_true_y0',
+                                    'C_recursive', 'D_lagfree'])]
+    print("\nMean RMSE over cells (seed-mean per cell):")
+    print(show.groupby(['dataset', 'model', 'condition'])['RMSE'].mean().unstack('condition').round(4).to_string())
+    for scope, r in rep.items():
+        for k in [k for k in r if k.endswith('std_vs_rec')]:
+            print(f"  {scope} {k}: p = {r[k].get('p_wilcoxon')}, d_z = {r[k].get('cohen_d_z')}")
+
+    if reproduce_original:
+        print("\nRe-running the ORIGINAL 4-cell NASA pipeline (unchanged) ...")
+        files = {b: os.path.join(cfg['NASA_DIR'], f"{b}_discharge_soh_standardized.csv")
+                 for b in cfg['NASA_ORIGINAL']}
+        base.main_pipeline_multi(files)
+    print(f"\nDone in {(time.time() - t0) / 60:.1f} min. Results: {out_dir}")
+    return res
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--nasa-dir')
+    ap.add_argument('--calce-dir')
+    ap.add_argument('--out-dir')
+    ap.add_argument('--seeds', type=int, nargs='+')
+    ap.add_argument('--skip-dl', action='store_true')
+    ap.add_argument('--no-tune', action='store_true')
+    ap.add_argument('--resume', action='store_true')
+    ap.add_argument('--reproduce-original', action='store_true')
+    ap.add_argument('--quick', action='store_true', help='smoke test: 1 seed, no tuning, 2 epochs, 2 cells per dataset')
+    a = ap.parse_args()
+    cfg = dict(CONFIG)
+    if a.nasa_dir: cfg['NASA_DIR'] = a.nasa_dir
+    if a.calce_dir: cfg['CALCE_DIR'] = a.calce_dir
+    if a.out_dir: cfg['OUT_DIR'] = a.out_dir
+    if a.seeds: cfg['SEEDS'] = a.seeds
+    if a.skip_dl: cfg['RUN_DL'] = False
+    if a.no_tune: cfg['TUNE_XGB'] = False
+    quick_cells = None
+    if a.quick:
+        cfg.update(TUNE_XGB=False, SEEDS=[42], DL_EPOCHS=2, HYB_NOISE_GRID=[0.0, 0.03],
+                   Y0_GRID=[1.0, 0.95, 'true', 'lagfree'], STEP_CURVE_MAX=50)
+        quick_cells = 3
+    main(cfg, resume=a.resume, reproduce_original=a.reproduce_original, quick_cells=quick_cells)

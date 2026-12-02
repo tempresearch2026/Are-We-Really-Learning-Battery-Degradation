@@ -1,3 +1,9 @@
+import os as _os
+_os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')  # silence TensorFlow C++ log lines
+
+# ############################################################################
+# PART 1 - ORIGINAL CODE OF THE SUBMITTED PAPER
+# ############################################################################
 # ============================================================
 # LiFePO4 Dataset
 # CH17
@@ -796,33 +802,24 @@ def comprehensive_statistical_report_lfp(results_df, all_predictions,
 
 
 # ============================================================
-# 9. FIGURE 5 ICIN HIBRIT RECURSIVE (XGBoost / LSTM / GRU)  --  Hakem yorumu 9
-#    (Yukaridaki hicbir yontem degistirilmedi; bu bolum yalnizca EKLENDI.)
-#
-# Recursive protokol aynen korunur: y0 = 1.0 (Eq. 12), gercek SOH yok, cycle_id yok,
-# anchor yok; SOH_lag1/2 yalnizca modelin kendi tahminiyle beslenir.
-# Her uc model icin AYNI sabit yapi (test sonucuna gore ayarlanmaz):
-#   tahmin = 0.5 * Model(gurultulu-lag ile egitilmis; XGB icin ek: monoton kisit)
-#          + 0.5 * Ridge(yalniz fiziksel olcumler; ozellikler SADECE egitim
-#                        verisinde |corr(SOH)| >= 0.5 ile secilir)
-# Orijinal (baseline) recursive sonuclar yukaridaki akistan aynen alinir.
+# 9. FIGURE 5 ICIN HIBRIT RECURSIVE (XGBoost / LSTM / GRU)  -
 # ============================================================
 
 from sklearn.linear_model import Ridge
 
 HYB_INIT_SOH = 1.0            # Eq. 12
 HYB_SOH_MIN, HYB_SOH_MAX = 0.5, 1.0
-HYB_W_RIDGE = 0.5             # karisim agirligi (sabit)
+HYB_W_RIDGE = 0.5
 HYB_RIDGE_ALPHA = 10.0
-HYB_LAG_NOISE_FRAC = 0.4      # gurultu sd = FRAC * std(egitim SOH)
+HYB_LAG_NOISE_FRAC = 0.4
 HYB_N_NOISY_COPIES = 2
 HYB_SEED = 42
-SCREEN_THR = 0.5              # sabit esik, yalniz egitim verisinde
+SCREEN_THR = 0.5
 FIG5_SHOW_RMSE_IN_LEGEND = False
 
 
 def augment_noisy_lags(X, y, cols, n_copies, noise_sd, rng):
-    """SOH_lag1/2'ye ortak + kucuk bagimsiz gurultu; hedef gercek SOH kalir."""
+
     i1, i2 = cols.index('SOH_lag1'), cols.index('SOH_lag2')
     Xs, ys = [X], [y]
     for _ in range(n_copies):
@@ -931,7 +928,7 @@ def _sequences(X, y, lookback):
 
 
 def train_dl(model_name, train_df, cols, noisy, soh_std, lookback=DL_LOOKBACK):
-    """noisy=False -> orijinal egitimle ayni. noisy=True -> lag sutunlarina gurultulu kopyalar eklenir."""
+
     X_raw = train_df[cols].values.astype(float)
     y_raw = train_df['SOH'].values.astype(float)
     x_scaler = StandardScaler().fit(X_raw)
@@ -959,8 +956,7 @@ def train_dl(model_name, train_df, cols, noisy, soh_std, lookback=DL_LOOKBACK):
 def deep_hybrid_recursive(model, x_scaler, y_scaler, test_df, cols, ridge_member,
                           w_ridge, lookback=DL_LOOKBACK, init=HYB_INIT_SOH,
                           skip_first_n=None, clip=True):
-    """Ayni recursive durum mantigi (y0=1.0, lag'ler kendi tahmini); her adimda
-    DL tahmini ile satir-bazli Ridge tahmini karistirilir."""
+
     if skip_first_n is None:
         skip_first_n = lookback - 1
     df = test_df.sort_values('cycle_id').reset_index(drop=True)
@@ -997,7 +993,7 @@ def deep_hybrid_recursive(model, x_scaler, y_scaler, test_df, cols, ridge_member
 
 
 def plot_fig5_paper(y_true, p_hyb, label, save_path):
-    """Makale grafigi: yalnizca Actual SOH ve hibrit tahmin (+ hata boslugu)."""
+
     n = min(len(y_true), len(p_hyb))
     x = np.arange(n)
     lab = f'{label}-Hybrid Recursive'
@@ -1051,7 +1047,7 @@ def plot_residuals_hybrid(res_dict, save_path):
 
 def run_figure5_hybrid(train_df, test_df_full, test_df_common, lag_features,
                        pred_xgb_rec, lstm_out, gru_out, output_dir):
-    """Figure 5 icin hibrit recursive tahminler; baseline = yukaridaki akistan gelen orijinal sonuclar."""
+
     print("\n" + "=" * 70)
     print("FIGURE 5 - HIBRIT RECURSIVE (XGBoost / LSTM / GRU)")
     print("=" * 70)
@@ -1447,7 +1443,7 @@ def main_pipeline_lfp(file_path):
             else:
                 df_gru = pd.DataFrame({'cycle': [], 'gru_recursive': []})
 
-            # XGBoost baz alınarak birleştir (cycle sütunu üzerinden)
+
             df_out = df_xgb.merge(df_lstm, on='cycle', how='left') \
                 .merge(df_gru, on='cycle', how='left')
 
@@ -1459,7 +1455,7 @@ def main_pipeline_lfp(file_path):
 
     results_df.to_csv(os.path.join(output_dir, 'results_lfp_v5.csv'), index=False)
 
-    # ---- Figure 5: hibrit recursive (hakem yorumu 9) - yukaridaki yontemlere dokunmaz ----
+
     try:
         run_figure5_hybrid(train_df, test_df_full, test_df_common, lag_features,
                            pred_xgb_rec, lstm_out, gru_out, output_dir)
@@ -1516,12 +1512,553 @@ def main_pipeline_lfp(file_path):
     return results_df, all_predictions, stat_report
 
 
-if __name__ == "__main__":
-    lfp_file = r"C:\Users\LENOVO\Desktop\LiFePO4 Veri Setleri\LiFePO4_CH17\duzenlenmis_2018-04-12_batch8_CH17.csv"
+# ############################################################################
+# PART 2 - REVISION ADDITIONS (Reviewer 1).
+# ############################################################################
 
-    if os.path.exists(lfp_file):
-        print("LFP veri dosyası bulundu")
-        results_df, predictions, stat_report = main_pipeline_lfp(lfp_file)
-        print("\nLFP ANALİZİ TAMAMLANDI!")
-    else:
-        print(f"LFP veri dosyası bulunamadı: {lfp_file}")
+# -*- coding: utf-8 -*-
+
+
+import os
+import sys
+import json
+import time
+import argparse
+import warnings
+
+warnings.filterwarnings('ignore')
+
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+base = sys.modules[__name__]  # the original code above, unchanged
+
+from xgboost import XGBRegressor
+from sklearn.linear_model import Ridge
+from sklearn.preprocessing import StandardScaler
+from scipy.stats import ks_2samp, wilcoxon
+
+# ============================================================
+# 0. CONFIGURATION  (edit the path)
+# ============================================================
+
+CONFIG = {
+    'LFP_FILE': r"C:\Users\LENOVO\Desktop\LiFePO4 Veri Setleri\LiFePO4_CH17\duzenlenmis_2018-04-12_batch8_CH17.csv",
+    'OUT_DIR': None,  # None -> <folder of LFP_FILE>/revision_lfp_results
+    'CELL': 'CH17',
+
+    'SPLITS': [0.5, 0.6, 0.7, 0.8],  # 0.7 = paper
+    'MAIN_SPLIT': 0.7,
+    'SEEDS': [42, 0, 1, 2, 3],       # 42 = seed of the submitted paper
+    'RUN_DL': True,
+    'RUN_DL_FROZEN_HYBRID': True,
+    'DL_EPOCHS': base.DL_EPOCHS,
+    'LOOKBACK': base.DL_LOOKBACK,
+
+    'Y0_GRID': [1.0, 0.98, 0.95, 0.90, 'true', 'lagfree'],
+    'Y0_GRID_DL': [1.0, 'true'],
+
+    # Frozen hybrid: same definition and values as revision_liion.py
+    'HYB_W_RIDGE': 0.5,
+    'HYB_RIDGE_ALPHA': 10.0,
+    'HYB_SCREEN_THR': 0.5,
+    'HYB_N_COPIES': 2,
+    'HYB_NOISE_GRID': [0.0, 0.01, 0.02, 0.03, 0.05, 0.07, 0.10],
+    'HYB_CLIP': (0.5, 1.05),
+    'HYB_INNER_VAL_FRAC': 0.2,  # last 20 % of the TRAINING segment selects the noise level
+
+    'STEP_CURVE_MAX': 600,
+}
+
+TF_OK = base.TF_AVAILABLE
+if TF_OK:
+    import tensorflow as tf
+    try:
+        tf.config.experimental.enable_op_determinism()
+    except Exception:
+        pass
+
+M = base.evaluate_metrics_only
+
+
+# ============================================================
+# 1. DATA (identical to main_pipeline_lfp)
+# ============================================================
+
+def prepare(path, cell):
+    df = pd.read_csv(path)
+    f = base.extract_cycle_features_no_leakage_single(df)
+    f['battery_id'] = cell
+    f = f.sort_values(['battery_id', 'cycle_id'])
+    f = base.create_rolling_features_no_leakage_single(f, window=3)
+    f = base.add_degradation_features_adaptive_single(f)
+    feature_cols = [c for c in f.columns if c not in ['SOH', 'battery_id', 'cycle_id']]
+    return f, feature_cols
+
+
+def split(df_feat, ratio):
+    n = len(df_feat)
+    ts = int(n * ratio)
+    train_df = base.add_lag_features_no_initial_gt_single(df_feat.iloc[:ts].copy()).dropna()
+    test_full = base.add_lag_features_no_initial_gt_single(df_feat.iloc[ts:].copy())
+    mask = test_full[['SOH_lag1', 'SOH_lag2']].notna().all(axis=1)
+    return train_df, test_full, mask
+
+
+def xgb(seed, **extra):
+    p = dict(base.XGB_PARAMS)
+    p['random_state'] = seed
+    p.update(extra)
+    return XGBRegressor(**p)
+
+
+def fast_recursive(model, test_c, features, y0):
+    X = test_c[features].to_numpy(dtype=float).copy()
+    j1, j2 = features.index('SOH_lag1'), features.index('SOH_lag2')
+    p = np.empty(len(X))
+    p[0] = y0
+    for i in range(1, len(X)):
+        X[i, j1] = p[i - 1]
+        X[i, j2] = p[i - 2] if i >= 2 else y0
+        p[i] = model.predict(X[i:i + 1])[0]
+    return p
+
+
+def delta_recursive(model, test_c, features, y0):
+    """dSOH variant: SOH_t = SOH_(t-1) + f(x_t)."""
+    X = test_c[features].to_numpy(dtype=float).copy()
+    j1, j2 = features.index('SOH_lag1'), features.index('SOH_lag2')
+    p = np.empty(len(X))
+    p[0] = y0
+    for i in range(1, len(X)):
+        X[i, j1] = p[i - 1]
+        X[i, j2] = p[i - 2] if i >= 2 else y0
+        p[i] = p[i - 1] + model.predict(X[i:i + 1])[0]
+    return p
+
+
+# ============================================================
+# 2. FROZEN HYBRID (same as revision_liion.py)
+# ============================================================
+
+def screen_features_frozen(train_df, features, thr):
+    cand = [c for c in features if 'lag' not in c.lower()]
+    corr = {}
+    for c in cand:
+        x = train_df[c].fillna(train_df[c].median())
+        if x.std() > 0:
+            corr[c] = abs(np.corrcoef(x, train_df['SOH'])[0, 1])
+    keep = [c for c, r in corr.items() if r >= thr]
+    if not keep:
+        keep = [c for c, _ in sorted(corr.items(), key=lambda kv: -kv[1])[:4]]
+    return keep
+
+
+class FrozenHybrid:
+    def __init__(self, features, noise_sd, seed, cfg):
+        self.f = list(features)
+        self.sd = noise_sd
+        self.seed = seed
+        self.cfg = cfg
+        self.j1, self.j2 = self.f.index('SOH_lag1'), self.f.index('SOH_lag2')
+
+    def fit(self, train_df):
+        cfg = self.cfg
+        X = train_df[self.f].to_numpy(dtype=float)
+        y = train_df['SOH'].to_numpy(dtype=float)
+        Xa, ya = [X], [y]
+        if self.sd > 0:
+            rng = np.random.default_rng(self.seed)
+            for _ in range(cfg['HYB_N_COPIES']):
+                Xn = X.copy()
+                common = rng.normal(0, self.sd, len(Xn))
+                Xn[:, self.j1] += common + rng.normal(0, self.sd / 6, len(Xn))
+                Xn[:, self.j2] += common + rng.normal(0, self.sd / 6, len(Xn))
+                Xa.append(Xn)
+                ya.append(y)
+        Xa, ya = np.vstack(Xa), np.concatenate(ya)
+        mono = tuple(1 if c in ('SOH_lag1', 'SOH_lag2') else 0 for c in self.f)
+        self.xgb = xgb(self.seed, monotone_constraints=mono).fit(Xa, ya)
+        self.rf = screen_features_frozen(train_df, self.f, cfg['HYB_SCREEN_THR'])
+        Xr = train_df[self.rf].to_numpy(dtype=float)
+        self.med = np.nanmedian(Xr, axis=0)
+        Xr = np.where(np.isnan(Xr), self.med, Xr)
+        self.sc = StandardScaler().fit(Xr)
+        self.ridge = Ridge(alpha=cfg['HYB_RIDGE_ALPHA']).fit(self.sc.transform(Xr), y)
+        return self
+
+    def rollout(self, test_c, y0):
+        w = self.cfg['HYB_W_RIDGE']
+        lo, hi = self.cfg['HYB_CLIP']
+        X = test_c[self.f].to_numpy(dtype=float).copy()
+        Xr = test_c[self.rf].to_numpy(dtype=float)
+        Xr = np.where(np.isnan(Xr), self.med, Xr)
+        r = self.ridge.predict(self.sc.transform(Xr))
+        p = np.empty(len(X))
+        p[0] = y0
+        for i in range(1, len(X)):
+            X[i, self.j1] = p[i - 1]
+            X[i, self.j2] = p[i - 2] if i >= 2 else y0
+            v = (1 - w) * float(self.xgb.predict(X[i:i + 1])[0]) + w * float(r[i])
+            p[i] = np.clip(v, lo, hi)
+        return p
+
+
+def select_noise_inner_time(train_df, features, cfg, seed):
+    """Single cell: the last HYB_INNER_VAL_FRAC of the TRAINING segment is the validation part."""
+    n = len(train_df)
+    cut = int(n * (1 - cfg['HYB_INNER_VAL_FRAC']))
+    tr, va = train_df.iloc[:cut], train_df.iloc[cut:]
+    rows = []
+    for sd in cfg['HYB_NOISE_GRID']:
+        h = FrozenHybrid(features, sd, seed, cfg).fit(tr)
+        p = h.rollout(va, 1.0)
+        rows.append({'noise_sd': sd, 'inner_RMSE': M(va['SOH'].values, p)['RMSE']})
+    tab = pd.DataFrame(rows)
+    return float(tab.loc[tab['inner_RMSE'].idxmin(), 'noise_sd']), tab
+
+
+# ============================================================
+# 3. DISTRIBUTION SHIFT (R1-7)
+# ============================================================
+
+def shift_diagnostics(train_df, test_c, feature_cols, p_std, ratio):
+    ytr, yte = train_df['SOH'].values, test_c['SOH'].values
+    summ = {'split': ratio, 'n_train': len(train_df), 'n_test': len(test_c),
+            'train_SOH_min': float(ytr.min()), 'train_SOH_max': float(ytr.max()),
+            'test_SOH_min': float(yte.min()), 'test_SOH_max': float(yte.max()),
+            'share_test_below_train_min': float((yte < ytr.min()).mean()),
+            'xgb_std_pred_min': float(np.min(p_std)),
+            'xgb_std_pred_floor_gap': float(np.min(p_std) - ytr.min())}
+    feats = []
+    for c in feature_cols:
+        a, b = train_df[c].dropna(), test_c[c].dropna()
+        if len(a) < 3 or len(b) < 3:
+            continue
+        ks = ks_2samp(a, b)
+        ca = np.corrcoef(train_df[c].fillna(a.median()), ytr)[0, 1] if a.std() > 0 else np.nan
+        cb = np.corrcoef(test_c[c].fillna(b.median()), yte)[0, 1] if b.std() > 0 else np.nan
+        feats.append({'split': ratio, 'feature': c, 'KS_stat': float(ks.statistic), 'KS_p': float(ks.pvalue),
+                      'corr_SOH_train': float(ca), 'corr_SOH_test': float(cb),
+                      'train_mean': float(a.mean()), 'test_mean': float(b.mean())})
+    return summ, feats
+
+
+# ============================================================
+# 4. DEEP LEARNING HELPERS
+# ============================================================
+
+def dl_train(train_df, cols, model_name, lookback):
+    tv = train_df.dropna(subset=cols + ['SOH']).copy()
+    xs = StandardScaler().fit(tv[cols].values)
+    ys = StandardScaler().fit(tv[['SOH']].values)
+    tr = train_df.copy()
+    tr[cols] = xs.transform(tr[cols].values)
+    tr['SOH'] = ys.transform(tr[['SOH']].values).ravel()
+    Xs, yq = base.create_sequence_data(tr, cols, target_col='SOH', lookback=lookback)
+    if len(Xs) == 0:
+        return None, None, None
+    return base.train_deep_model(model_name, Xs, yq), xs, ys
+
+
+def dl_recursive_fast(model, test_df, cols, xs, ys, lookback, y0, skip):
+    df = test_df.sort_values('cycle_id').reset_index(drop=True)
+    F = df[cols].to_numpy(dtype=float).copy()
+    i1, i2 = cols.index('SOH_lag1'), cols.index('SOH_lag2')
+    F[:, i1] = y0
+    F[:, i2] = y0
+    preds = []
+    for i in range(len(df)):
+        if i == 0:
+            preds.append(y0)
+            continue
+        start = max(0, i - lookback + 1)
+        for j in range(start, i + 1):
+            F[j, i1] = preds[j - 1] if j >= 1 else y0
+            F[j, i2] = preds[j - 2] if j >= 2 else y0
+        seq = F[start:i + 1].astype(np.float32)
+        if len(seq) < lookback:
+            seq = np.vstack([np.repeat(seq[[0]], lookback - len(seq), axis=0), seq])
+        s = xs.transform(seq).astype(np.float32)
+        out = model(s[np.newaxis], training=False).numpy().reshape(-1, 1)
+        preds.append(float(ys.inverse_transform(out)[0, 0]))
+    preds = np.asarray(preds)
+    y = df['SOH'].values.astype(float)
+    if skip > 0 and len(preds) > skip:
+        preds, y = preds[skip:], y[skip:]
+    return preds, y
+
+
+# ============================================================
+# 5. BLOCKS
+# ============================================================
+
+def xgb_block(ratio, seed, train_df, test_full, mask, feature_cols, noise_sd, cfg, rows, steps,
+              shift_rows, feat_rows, keep_preds):
+    lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+    lf_f = base.identify_lag_free_features(feature_cols)
+    test_c = test_full[mask].copy()
+    y = test_c['SOH'].values
+
+    def add(model, cond, pred, y_true=y, **kw):
+        rows.append({'split': ratio, 'seed': seed, 'model': model, 'condition': cond,
+                     **M(y_true, pred), **kw})
+
+    m = xgb(seed).fit(train_df[lag_f], train_df['SOH'])
+    p_std = m.predict(test_c[lag_f])
+    add('XGBoost', 'A_standard', p_std)
+
+    tr_lf = train_df.dropna(subset=lf_f + ['SOH'])
+    mlf = xgb(seed).fit(tr_lf[lf_f], tr_lf['SOH'])
+    p_lf_all = mlf.predict(test_full[lf_f])
+    p_lf = p_lf_all[mask.values]
+    add('XGBoost', 'D_lagfree', p_lf)
+
+    est = pd.Series(p_lf_all, index=test_full.index)
+    tb = test_c.copy()
+    tb['SOH_lag1'] = est.shift(1)[mask].values
+    tb['SOH_lag2'] = est.shift(2)[mask].values
+    add('XGBoost', 'B_estimated_lags', m.predict(tb[lag_f]))
+
+    rec = {}
+    for v in cfg['Y0_GRID']:
+        if v == 'true':
+            k, y0 = 'true', float(y[0])
+        elif v == 'lagfree':
+            k, y0 = 'lagfree', float(p_lf[0])
+        else:
+            k, y0 = str(float(v)), float(v)
+        rec[k] = fast_recursive(m, test_c, lag_f, y0)
+        cond = 'C_recursive' if k == '1.0' else ('Cstar_recursive_true_y0' if k == 'true' else f'recursive_y0_{k}')
+        add('XGBoost', cond, rec[k], y0=y0)
+    if ratio == cfg['MAIN_SPLIT'] and seed == cfg['SEEDS'][0]:
+        ref = base.recursive_forecast_deployment_realistic_single(
+            m, test_c, lag_f, scaler=None, initial_soh_known=False)
+        if not np.allclose(ref, rec['1.0'], atol=1e-6):
+            raise RuntimeError("fast_recursive differs from the original recursive function")
+
+    add('Persistence', 'A_standard', y[:-1], y_true=y[1:])
+    add('NaiveConstant', 'C_recursive', np.full_like(y, 1.0))
+
+    # dSOH (extrapolation-capable target), R1-7
+    d = train_df['SOH'] - train_df['SOH_lag1']
+    md = xgb(seed).fit(train_df[lag_f], d)
+    add('XGBoost_dSOH', 'A_standard', test_c['SOH_lag1'].values + md.predict(test_c[lag_f]))
+    add('XGBoost_dSOH', 'C_recursive', delta_recursive(md, test_c, lag_f, 1.0), y0=1.0)
+    add('XGBoost_dSOH', 'Cstar_recursive_true_y0', delta_recursive(md, test_c, lag_f, float(y[0])), y0=float(y[0]))
+
+    # hybrids
+    hyb = FrozenHybrid(lag_f, noise_sd, seed, cfg).fit(train_df)
+    ph = hyb.rollout(test_c, 1.0)
+    add('Hybrid_frozen', 'C_recursive', ph, noise_sd=noise_sd)
+    add('Hybrid_frozen', 'Cstar_recursive_true_y0', hyb.rollout(test_c, float(y[0])), noise_sd=noise_sd)
+    soh_std = float(train_df['SOH'].std())
+    kept = base.screen_features(train_df, lag_f)
+    paper = base.HybridModel(lag_f, base.HYB_W_RIDGE, True, True, soh_std, seed=seed,
+                             ridge_lagfree=True, ridge_features=kept).fit(train_df)
+    pp = paper.rollout(test_c)
+    add('Hybrid_paper', 'C_recursive', pp)
+
+    if seed == cfg['SEEDS'][0]:
+        s, f = shift_diagnostics(train_df, test_c, feature_cols, p_std, ratio)
+        shift_rows.append(s)
+        feat_rows.extend(f)
+    if ratio == cfg['MAIN_SPLIT']:
+        K = min(len(y), cfg['STEP_CURVE_MAX'])
+        for name, p in [('XGBoost_y0=1.0', rec['1.0']), ('XGBoost_y0=true', rec['true']),
+                        ('Hybrid_frozen_y0=1.0', ph), ('Hybrid_paper_y0=1.0', pp)]:
+            e = np.abs(y - p)[:K]
+            for k in range(K):
+                steps.append({'seed': seed, 'series': name, 'k': k, 'abs_err': float(e[k]),
+                              'soh_true': float(y[k])})
+        keep_preds.setdefault('xgb', []).append({'true': y, 'standard': p_std, 'recursive': rec['1.0'],
+                                                  'hybrid_frozen': ph, 'hybrid_paper': pp})
+
+
+def dl_block(seed, model_name, train_df, test_full, mask, feature_cols, noise_sd, cfg, rows, keep_preds, check):
+    ratio = cfg['MAIN_SPLIT']
+    base.DL_SEED = seed
+    base.HYB_SEED = seed
+    base.DL_EPOCHS = cfg['DL_EPOCHS']
+    lb = cfg['LOOKBACK']
+    lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+
+    def add(model, cond, m, **kw):
+        rows.append({'split': ratio, 'seed': seed, 'model': model, 'condition': cond, **m, **kw})
+
+    model, xs, ys = dl_train(train_df, lag_f, model_name, lb)
+    if model is None:
+        return
+    y_std, p_std = base.deep_learning_standard_prediction(model, test_full, lag_f, xs, ys, lb)
+    add(model_name, 'A_standard', M(y_std, p_std))
+    first = float(test_full.sort_values('cycle_id')['SOH'].iloc[0])
+
+    # see revision_liion.py: the original function passes NaN rolling features of the first
+    # test cycles to model.predict; '_nanfix' fills them with training medians.
+    nonlag = [c for c in lag_f if 'lag' not in c]
+    test_fix = test_full.copy()
+    test_fix[nonlag] = test_fix[nonlag].fillna(train_df[nonlag].median())
+    p_rec_paper = None
+    for v in cfg['Y0_GRID_DL']:
+        y0 = first if v == 'true' else float(v)
+        tag = 'C_recursive' if v == 1.0 else 'Cstar_recursive_true_y0'
+        p_ref, y_ref = base.deep_learning_recursive_prediction(
+            model, test_full, lag_f, xs, ys, lookback=lb, initial_soh=y0, skip_first_n=lb - 1)
+        add(model_name, tag, M(y_ref, p_ref), y0=y0)
+        if v == 1.0:
+            p_rec_paper, y_rec_paper = p_ref, y_ref
+        p, yt = dl_recursive_fast(model, test_fix, lag_f, xs, ys, lb, y0, lb - 1)
+        add(model_name, tag + '_nanfix', M(yt, p), y0=y0)
+        if check and v == 1.0:
+            p_chk, _ = base.deep_learning_recursive_prediction(
+                model, test_fix, lag_f, xs, ys, lookback=lb, initial_soh=1.0, skip_first_n=lb - 1)
+            if not np.allclose(p_chk, p, atol=1e-4):
+                raise RuntimeError("dl_recursive_fast differs from the original DL recursive function")
+
+    lf = base.run_lag_free_ablation_deep_single(train_df, test_full, feature_cols, model_name,
+                                                common_test_mask=mask)
+    if lf:
+        add(model_name, 'D_lagfree', lf['metrics'])
+
+    # the paper's DL hybrid (Figure 5b/5c), now with this seed (R1-4)
+    soh_std = float(train_df['SOH'].std())
+    kept = base.screen_features(train_df, lag_f)
+    ridge_member = base.HybridModel(lag_f, 1.0, False, False, soh_std,
+                                    ridge_lagfree=True, ridge_features=kept).fit(train_df)
+    frac0 = base.HYB_LAG_NOISE_FRAC
+    mh, xh, yh = base.train_dl(model_name, train_df, lag_f, True, soh_std)
+    p_h, y_h = base.deep_hybrid_recursive(mh, xh, yh, test_full, lag_f, ridge_member, base.HYB_W_RIDGE)
+    add(f'{model_name}_Hybrid_paper', 'C_recursive', M(y_h, p_h))
+    if cfg['RUN_DL_FROZEN_HYBRID'] and noise_sd > 0:
+        base.HYB_LAG_NOISE_FRAC = noise_sd / soh_std  # lag-noise SD chosen on the training segment
+        try:
+            mf, xf, yf = base.train_dl(model_name, train_df, lag_f, True, soh_std)
+            p_f, y_f = base.deep_hybrid_recursive(mf, xf, yf, test_full, lag_f, ridge_member, base.HYB_W_RIDGE)
+            add(f'{model_name}_Hybrid_frozen', 'C_recursive', M(y_f, p_f), noise_sd=noise_sd)
+        finally:
+            base.HYB_LAG_NOISE_FRAC = frac0
+    keep_preds.setdefault(model_name.lower(), []).append(
+        {'true': y_rec_paper, 'standard': p_std, 'recursive': p_rec_paper})
+
+
+# ============================================================
+# 6. MAIN
+# ============================================================
+
+def main(cfg, reproduce_original=False):
+    out_dir = cfg['OUT_DIR'] or os.path.join(os.path.dirname(cfg['LFP_FILE']), 'revision_lfp_results')
+    os.makedirs(out_dir, exist_ok=True)
+    t0 = time.time()
+    df_feat, feature_cols = prepare(cfg['LFP_FILE'], cfg['CELL'])
+    print(f"{cfg['CELL']}: {len(df_feat)} cycles, {len(feature_cols)} features")
+    rows, steps, shift_rows, feat_rows, noise_log = [], [], [], [], []
+    keep_preds = {}
+
+    for ratio in cfg['SPLITS']:
+        train_df, test_full, mask = split(df_feat, ratio)
+        lag_f = feature_cols + ['SOH_lag1', 'SOH_lag2']
+        sd, tab = select_noise_inner_time(train_df, lag_f, cfg, cfg['SEEDS'][0])
+        tab['split'] = ratio
+        noise_log.extend(tab.to_dict('records'))
+        print(f"  split {ratio}: train {len(train_df)}, test {int(mask.sum())}; hybrid noise sd = {sd}")
+        for seed in cfg['SEEDS']:
+            xgb_block(ratio, seed, train_df, test_full, mask, feature_cols, sd, cfg, rows, steps,
+                      shift_rows, feat_rows, keep_preds)
+        if ratio == cfg['MAIN_SPLIT'] and cfg['RUN_DL'] and TF_OK:
+            first = True
+            for model_name in ['LSTM', 'GRU']:
+                for seed in cfg['SEEDS']:
+                    print(f"  split {ratio}: {model_name} seed {seed} ...")
+                    dl_block(seed, model_name, train_df, test_full, mask, feature_cols, sd, cfg, rows,
+                             keep_preds, check=first)
+                    first = False
+        pd.DataFrame(rows).to_csv(os.path.join(out_dir, 'raw_results_all_runs.csv'), index=False)
+        print(f"  split {ratio} done; elapsed {(time.time() - t0) / 60:.1f} min")
+
+    res = pd.DataFrame(rows)
+    res.to_csv(os.path.join(out_dir, 'raw_results_all_runs.csv'), index=False)
+    agg = (res.groupby(['split', 'model', 'condition'])
+              .agg(RMSE_mean=('RMSE', 'mean'), RMSE_sd=('RMSE', 'std'), RMSE_min=('RMSE', 'min'),
+                   RMSE_max=('RMSE', 'max'), MAE_mean=('MAE', 'mean'), MAE_sd=('MAE', 'std'),
+                   MAPE_mean=('MAPE', 'mean'), n_seeds=('seed', 'nunique'), n=('n', 'first'))
+              .reset_index())
+    agg.to_csv(os.path.join(out_dir, 'summary_mean_sd_over_seeds.csv'), index=False)
+    pd.DataFrame(shift_rows).to_csv(os.path.join(out_dir, 'distribution_shift_summary.csv'), index=False)
+    pd.DataFrame(feat_rows).to_csv(os.path.join(out_dir, 'distribution_shift_features.csv'), index=False)
+    pd.DataFrame(noise_log).to_csv(os.path.join(out_dir, 'hybrid_noise_selection.csv'), index=False)
+
+    st = pd.DataFrame(steps)
+    if len(st):
+        st.to_csv(os.path.join(out_dir, 'error_vs_step_long.csv'), index=False)
+        cur = st.groupby(['series', 'k'])['abs_err'].mean().reset_index()
+        cur.to_csv(os.path.join(out_dir, 'error_vs_step_mean.csv'), index=False)
+        fig, ax = plt.subplots(figsize=(5, 3.4))
+        for s, g in cur.groupby('series'):
+            ax.plot(g['k'], g['abs_err'], lw=1.2, label=s)
+        ax.set_xlabel('Recursive step k (cycles)')
+        ax.set_ylabel('Mean absolute error (SOH)')
+        ax.set_title(f"{cfg['CELL']}: |error| vs recursive step (split {cfg['MAIN_SPLIT']})")
+        ax.legend(fontsize=7, frameon=False)
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, 'fig_error_vs_step.png'), dpi=300)
+        plt.close(fig)
+
+    # cycle-level statistics as in the paper, on seed-mean predictions of the main split
+    stats = {}
+    for key, name in [('xgb', 'XGBoost'), ('lstm', 'LSTM'), ('gru', 'GRU')]:
+        if key not in keep_preds:
+            continue
+        L = keep_preds[key]
+        n = min(len(d['recursive']) for d in L)
+        y = L[0]['true'][-n:]
+        std = np.mean([d['standard'][-n:] for d in L], axis=0)
+        rec = np.mean([d['recursive'][-n:] for d in L], axis=0)
+        stats[f'{name}_cycle_level_wilcoxon'] = base.cycle_level_wilcoxon_lfp(y, std, rec)
+        stats[f'{name}_lmm'] = base.linear_mixed_model_analysis_lfp(
+            {key: {'true': y, 'standard': std, 'recursive': rec}}, model_name=name)
+    if 'xgb' in keep_preds:
+        L = keep_preds['xgb']
+        y = L[0]['true']
+        for hk in ['hybrid_frozen', 'hybrid_paper']:
+            h = np.mean([d[hk] for d in L], axis=0)
+            r = np.mean([d['recursive'] for d in L], axis=0)
+            e_r, e_h = np.abs(y - r), np.abs(y - h)
+            stats[f'XGB_recursive_vs_{hk}_cycle_level'] = base.ablation_cycle_level_wilcoxon_lfp(y, r, h)
+    with open(os.path.join(out_dir, 'stat_report_revision_lfp.json'), 'w', encoding='utf-8') as f:
+        json.dump(stats, f, indent=2, default=str, ensure_ascii=False)
+
+    show = agg[agg['condition'].isin(['A_standard', 'B_estimated_lags', 'Cstar_recursive_true_y0',
+                                      'C_recursive', 'D_lagfree'])]
+    print("\nRMSE mean (SD) over seeds:")
+    for _, r in show.iterrows():
+        print(f"  split {r['split']}  {r['model']:<22s} {r['condition']:<26s} "
+              f"{r['RMSE_mean']:.4f} ({0 if pd.isna(r['RMSE_sd']) else r['RMSE_sd']:.4f})")
+
+    if reproduce_original:
+        print("\nRe-running the ORIGINAL CH17 pipeline (unchanged) ...")
+        base.main_pipeline_lfp(cfg['LFP_FILE'])
+    print(f"\nDone in {(time.time() - t0) / 60:.1f} min. Results: {out_dir}")
+    return res
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--lfp-file')
+    ap.add_argument('--out-dir')
+    ap.add_argument('--seeds', type=int, nargs='+')
+    ap.add_argument('--skip-dl', action='store_true')
+    ap.add_argument('--reproduce-original', action='store_true')
+    ap.add_argument('--quick', action='store_true', help='smoke test: 1 seed, 2 epochs, 2 splits')
+    a = ap.parse_args()
+    cfg = dict(CONFIG)
+    if a.lfp_file: cfg['LFP_FILE'] = a.lfp_file
+    if a.out_dir: cfg['OUT_DIR'] = a.out_dir
+    if a.seeds: cfg['SEEDS'] = a.seeds
+    if a.skip_dl: cfg['RUN_DL'] = False
+    if a.quick:
+        cfg.update(SEEDS=[42], DL_EPOCHS=2, SPLITS=[0.6, 0.7], HYB_NOISE_GRID=[0.0, 0.03],
+                   Y0_GRID=[1.0, 0.95, 'true', 'lagfree'], STEP_CURVE_MAX=50)
+    main(cfg, reproduce_original=a.reproduce_original)
